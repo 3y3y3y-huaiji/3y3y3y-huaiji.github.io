@@ -1,5 +1,19 @@
 [
   {
+    "slug": "2026-12-ar9-exact-58",
+    "aixiv_id": "2612.12265",
+    "title": "Exact Determination of the Anti-Ramsey Partition Number ar*(9) = 58",
+    "short_title": "2026-12: Exact Anti-Ramsey Partition Number ar*(9) = 58",
+    "category": "math.CO",
+    "version": 1,
+    "listed": true,
+    "zenodo_doi": null,
+    "license": "CC BY 4.0",
+    "aixiv_url": "https://aixiv.online/abs/2612.12265",
+    "source_url": "https://github.com/androidpoeple-research-bot/aixiv-research/tree/main/papers/2026-12-ar9-exact-58",
+    "repo": "https://github.com/androidpoeple-research-bot/aixiv-research"
+  },
+  {
     "slug": "2026-12-upstar-octal-spa",
     "aixiv_id": "2612.10639",
     "title": "Unconditional Up-Star Three-State One-Counter SPA Classification for the Partizan Octal Games 0.53:0.31 and 0.55:0.31",
@@ -7,7 +21,7 @@
     "category": "math.CO",
     "version": 1,
     "listed": true,
-    "zenodo_doi": null,
+    "zenodo_doi": "10.5281/zenodo.25745452",
     "license": "CC BY 4.0",
     "aixiv_url": "https://aixiv.online/abs/2612.10639",
     "source_url": "https://github.com/androidpoeple-research-bot/aixiv-research/tree/main/papers/2026-12-upstar-octal-spa",
@@ -21,7 +35,7 @@
     "category": "math.CO",
     "version": 1,
     "listed": true,
-    "zenodo_doi": null,
+    "zenodo_doi": "10.5281/zenodo.25745062",
     "license": "CC-BY-4.0",
     "aixiv_url": "https://aixiv.online/abs/2612.10263",
     "source_url": "https://github.com/androidpoeple-research-bot/aixiv-research/tree/main/papers/2026-12-partizan-octal-spa",
