@@ -34,5 +34,5 @@ images = ["images/og-about.png"]
 - **LinkedIn**：[mingkai-su-3989a2284](https://www.linkedin.com/in/mingkai-su-3989a2284/)
 - **GitHub**：[3y3y3y-huaiji](https://github.com/3y3y3y-huaiji)
 - **ORCID**：[0009-0008-2312-6913](https://orcid.org/0009-0008-2312-6913)
-- **邮箱**：`sumingkai1@outlook.com`
+- **邮箱**： [sumingkai1@outlook.com](mailto:sumingkai1@outlook.com)
 - **博客源码**：[3y3y3y-huaiji.github.io](https://github.com/3y3y3y-huaiji/3y3y3y-huaiji.github.io)
