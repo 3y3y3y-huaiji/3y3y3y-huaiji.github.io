@@ -1,0 +1,7 @@
+# 常见猜测路径的防御性永久重定向，收口 404 流量与订阅入口。
+/rss           /index.xml      301
+/rss.xml       /index.xml      301
+/feed          /index.xml      301
+/feed.xml      /index.xml      301
+/atom.xml      /index.xml      301
+/index.md      /llms.txt       301

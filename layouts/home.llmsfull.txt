@@ -1,0 +1,53 @@
+# {{ site.Title }} — Full Text Index
+
+> {{ site.Params.description }}
+
+## Author & Verified Identity
+
+- Name: 苏铭楷 (Mingkai Su / 安卓人 / 3y3y3y-huaiji)
+- Summary: Independent developer based in China working on compilers, memory safety, and Lean 4 formal verification. Creator of Fermix (fermix-lang, memory-safe systems language with Lean 4 proofs and fermix-os microkernel; caught real out-of-bounds bugs in yyjson #339 and mpack #132 that ASan/UBSan missed) and Qedium (zero-install browser Lean 4 IDE via WebAssembly, featured in Ruan Yifeng's Tech Enthusiast Weekly #420).
+- LinkedIn: https://www.linkedin.com/in/mingkai-su-3989a2284/
+- ORCID: https://orcid.org/0009-0008-2312-6913
+- GitHub: https://github.com/3y3y3y-huaiji
+- Website: {{ site.BaseURL }}
+- Concise Index: {{ "llms.txt" | absURL }}
+- RSS Feed: {{ "index.xml" | absURL }}
+- Sitemap: {{ "sitemap.xml" | absURL }}
+
+## About
+
+{{- with site.GetPage "/about" }}
+Source: {{ .Permalink }}
+
+{{ .RawContent | strings.TrimSpace }}
+{{- end }}
+
+## Verified Preprints & Papers
+{{ with hugo.Data.papers }}
+{{- range . }}
+- aiXiv:{{ .aixiv_id }} v{{ .version }} ({{ .category }}) — {{ .title }}
+  - aiXiv: {{ .aixiv_url }}
+  {{- with .zenodo_doi }}
+  - Zenodo DOI: https://doi.org/{{ . }}
+  {{- end }}
+  {{- with .source_url }}
+  - Source: {{ . }}
+  {{- end }}
+{{- end }}
+{{- end }}
+
+## Full Articles
+{{ range (where site.RegularPages "Section" "posts").ByDate.Reverse }}
+### {{ .Title }}
+
+- URL: {{ .Permalink }}
+{{- with .OutputFormats.Get "markdown" }}
+- Markdown: {{ .Permalink }}
+{{- end }}
+- Date: {{ .Date.Format "2006-01-02" }}
+{{- with .Params.tags }}
+- Tags: {{ delimit . ", " }}
+{{- end }}
+
+{{ .RawContent | strings.TrimSpace }}
+{{ end }}

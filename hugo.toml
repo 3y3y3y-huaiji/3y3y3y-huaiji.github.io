@@ -15,8 +15,8 @@ hasCJKLanguage = true
 
 [params]
   title = "安卓人的博客"
-  description = "苏铭楷（安卓人）的个人博客与公开工作台：记录系统工程、Rust 与编译器实测、Lean 4 形式化验证、Fermix 语言、数学物理研究与多智能体实验。"
-  keywords = ["个人博客", "技术博客", "苏铭楷", "安卓人", "Lean 4", "Fermix", "Rust", "形式化验证", "数学", "AI", "系统工程", "开源"]
+  description = "苏铭楷（安卓人）的技术博客：Fermix 语言与 Qedium Lean 4 Wasm IDE 作者，记录编译器、内存安全、形式化验证与系统实测。"
+  keywords = ["个人博客", "技术博客", "苏铭楷", "安卓人", "Lean 4", "Fermix", "Qedium", "Rust", "C23", "WebAssembly", "形式化验证", "编译器", "系统工程"]
   images = ["images/og-cover.png"]
   mainSections = ["posts"]
   displayUpdatedDate = true
@@ -191,9 +191,14 @@ hasCJKLanguage = true
     baseName = "llms"
     isPlainText = true
     notAlternative = true
+  [outputFormats.LLMSFULL]
+    mediaType = "text/llms"
+    baseName = "llms-full"
+    isPlainText = true
+    notAlternative = true
 
 [outputs]
-  home = ["HTML", "RSS", "LLMS"]
+  home = ["HTML", "RSS", "LLMS", "LLMSFULL"]
   page = ["HTML", "markdown"]
   section = ["HTML", "RSS"]
   taxonomy = ["HTML", "RSS"]
