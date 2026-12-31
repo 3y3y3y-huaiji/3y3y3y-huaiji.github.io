@@ -2,6 +2,7 @@
 title = "把确定性当成海市蜃楼之后，我还是不知道标准答案"
 date = 2026-12-31T10:30:00+08:00
 draft = false
+pinned = true
 author = "安卓人"
 authors = ["安卓人"]
 categories = ["随笔思考"]
