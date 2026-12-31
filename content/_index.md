@@ -1,6 +1,6 @@
 ---
 title: "安卓人的博客"
-description: "苏铭楷（安卓人）的技术博客：Fermix 语言与 Qedium Lean 4 Wasm IDE 作者，记录编译器、内存安全、形式化验证与系统实测。"
+description: "苏铭楷（安卓人）：Fermix（C23）与 Qedium（Lean 4 Wasm）作者，编译器与形式化验证。"
 ---
 
-苏铭楷（安卓人）的公开工作台。独立开发者，**Fermix** 系统编程语言与 **Qedium** 浏览器端 Lean 4 IDE 作者，聚焦编译器、内存安全、形式化验证与真机性能实测。
+苏铭楷 / `3y3y3y-huaiji` · [Fermix](https://github.com/fermix-lang)（C23）· [Qedium](https://github.com/Qedium)（Lean 4 Wasm）· [论文](/papers/)
