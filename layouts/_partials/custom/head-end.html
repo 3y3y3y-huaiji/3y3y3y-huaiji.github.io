@@ -1,21 +1,27 @@
 {{- with .OutputFormats.Get "RSS" }}
   <link rel="alternate" type="application/rss+xml" title="{{ $.Site.Title }}" href="{{ .Permalink }}" />
 {{- end }}
+{{- with .OutputFormats.Get "markdown" }}
+  <link rel="alternate" type="text/markdown" title="{{ $.Title }}" href="{{ .Permalink }}" />
+{{- end }}
 <link rel="alternate" type="text/plain" title="LLMs Index" href="{{ "llms.txt" | absURL }}" />
+<link rel="alternate" type="text/plain" title="LLMs Full Index" href="{{ "llms-full.txt" | absURL }}" />
 <link rel="me" href="https://orcid.org/0009-0008-2312-6913" />
 <link rel="me" href="https://github.com/3y3y3y-huaiji" />
+<link rel="me" href="https://www.linkedin.com/in/mingkai-su-3989a2284/" />
 {{- $base := site.BaseURL -}}
 {{- $person := dict
   "@type" "Person"
   "@id" (printf "%s#author" $base)
   "name" "苏铭楷"
-  "alternateName" (slice "MingKai Su" "安卓人" "3y3y3y-huaiji")
+  "alternateName" (slice "Mingkai Su" "安卓人" "3y3y3y-huaiji")
   "url" (printf "%sabout/" $base)
   "identifier" "https://orcid.org/0009-0008-2312-6913"
-  "knowsAbout" (slice "Lean 4" "Formal Verification" "Systems Engineering" "Rust" "Fermix" "Mathematics" "Physics" "AI")
+  "knowsAbout" (slice "Compilers" "Memory Safety" "Lean 4" "Formal Verification" "Systems Engineering" "Rust" "C23" "WebAssembly" "Fermix")
   "sameAs" (slice
     "https://orcid.org/0009-0008-2312-6913"
     "https://github.com/3y3y3y-huaiji"
+    "https://www.linkedin.com/in/mingkai-su-3989a2284/"
     "https://github.com/Qedium"
     "https://github.com/fermix-lang"
     "https://github.com/androidpoeple-research-bot/aixiv-research"
