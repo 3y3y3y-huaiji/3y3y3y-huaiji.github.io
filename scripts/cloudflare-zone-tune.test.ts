@@ -28,14 +28,23 @@ test('deepEqual compares nested objects regardless of key order', () => {
     assert.equal(deepEqual({ a: 1 }, { a: 2 }), false);
 });
 
-test('validateZoneConfig validates required fields', () => {
-    const cfg = validateZoneConfig({ zone: 'sumingkai.de5.net', settings: { http3: 'on' } });
+test('validateZoneConfig validates required fields and smart_tiered_cache', () => {
+    const cfg = validateZoneConfig({
+        zone: 'sumingkai.de5.net',
+        settings: { http3: 'on' },
+        smart_tiered_cache: 'on',
+    });
     assert.equal(cfg.zone, 'sumingkai.de5.net');
     assert.deepEqual(cfg.settings, { http3: 'on' });
+    assert.equal(cfg.smart_tiered_cache, 'on');
 
     assert.throws(() => validateZoneConfig(null), /JSON 对象/);
     assert.throws(() => validateZoneConfig({ zone: '', settings: {} }), /zone/);
     assert.throws(() => validateZoneConfig({ zone: 'sumingkai.de5.net', settings: [] }), /settings/);
+    assert.throws(
+        () => validateZoneConfig({ zone: 'sumingkai.de5.net', settings: {}, smart_tiered_cache: 'auto' }),
+        /smart_tiered_cache/,
+    );
 });
 
 test('computeSettingsDiff classifies unchanged, toUpdate, nonEditable, and unknown', () => {

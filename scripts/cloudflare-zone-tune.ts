@@ -67,6 +67,7 @@ export interface SanitizedDnsRecord {
 export interface ZoneTuneConfig {
     zone: string;
     settings: Record<string, unknown>;
+    smart_tiered_cache?: 'on' | 'off';
     notes?: string;
 }
 
@@ -158,9 +159,17 @@ export function validateZoneConfig(raw: unknown): ZoneTuneConfig {
     if (typeof obj.settings !== 'object' || obj.settings === null || Array.isArray(obj.settings)) {
         throw new Error('配置文件缺少对象字段 settings');
     }
+    let smartTiered: 'on' | 'off' | undefined;
+    if (obj.smart_tiered_cache !== undefined) {
+        if (obj.smart_tiered_cache !== 'on' && obj.smart_tiered_cache !== 'off') {
+            throw new Error('smart_tiered_cache 仅支持 "on" 或 "off"');
+        }
+        smartTiered = obj.smart_tiered_cache;
+    }
     return {
         zone: obj.zone.trim(),
         settings: obj.settings as Record<string, unknown>,
+        smart_tiered_cache: smartTiered,
         notes: typeof obj.notes === 'string' ? obj.notes : undefined,
     };
 }
@@ -451,12 +460,30 @@ async function runPlanOrApply(
         throw new Error(`找不到声明式配置文件：${configPath}`);
     }
     const config = validateZoneConfig(JSON.parse(fs.readFileSync(configPath, 'utf8')));
-    const settingsRes = await cfRequest<CfZoneSetting[]>(token, `/zones/${zoneId}/settings`);
+    const [settingsRes, smartTieredRes] = await Promise.all([
+        cfRequest<CfZoneSetting[]>(token, `/zones/${zoneId}/settings`),
+        config.smart_tiered_cache !== undefined
+            ? cfRequest<{ value?: unknown }>(token, `/zones/${zoneId}/cache/tiered_cache_smart_topology_enable`)
+            : Promise.resolve(null),
+    ]);
     if (!settingsRes.ok || !Array.isArray(settingsRes.result)) {
         throw new Error(`读取线上 Zone 配置失败：HTTP ${settingsRes.http_status}`);
     }
 
     const diff = computeSettingsDiff(config.settings, settingsRes.result);
+    if (config.smart_tiered_cache !== undefined) {
+        const liveSmart = smartTieredRes?.ok ? smartTieredRes.result?.value : null;
+        if (deepEqual(liveSmart, config.smart_tiered_cache)) {
+            diff.unchanged.push('smart_tiered_cache');
+        } else {
+            diff.toUpdate.push({
+                id: 'smart_tiered_cache',
+                current: liveSmart,
+                desired: config.smart_tiered_cache,
+            });
+        }
+    }
+
     const markdown = formatDiffMarkdown(diff, mode);
 
     fs.mkdirSync(outDir, { recursive: true });
@@ -479,15 +506,40 @@ async function runPlanOrApply(
         return;
     }
 
-    const items = diff.toUpdate.map((item) => ({ id: item.id, value: item.desired }));
-    const patchRes = await cfRequest<CfZoneSetting[]>(token, `/zones/${zoneId}/settings`, {
-        method: 'PATCH',
-        body: { items },
-    });
-    if (!patchRes.ok) {
-        throw new Error(`下发 Cloudflare 配置失败：HTTP ${patchRes.http_status} ${JSON.stringify(patchRes.errors)}`);
+    const standardItems = diff.toUpdate
+        .filter((item) => item.id !== 'smart_tiered_cache')
+        .map((item) => ({ id: item.id, value: item.desired }));
+    const smartChange = diff.toUpdate.find((item) => item.id === 'smart_tiered_cache');
+
+    if (standardItems.length > 0) {
+        const patchRes = await cfRequest<CfZoneSetting[]>(token, `/zones/${zoneId}/settings`, {
+            method: 'PATCH',
+            body: { items: standardItems },
+        });
+        if (!patchRes.ok) {
+            throw new Error(
+                `下发 Cloudflare 配置失败：HTTP ${patchRes.http_status} ${JSON.stringify(patchRes.errors)}`,
+            );
+        }
+        console.log(`已成功应用 ${standardItems.length} 项 Cloudflare Zone 配置。`);
     }
-    console.log(`已成功应用 ${items.length} 项 Cloudflare Zone 配置。`);
+
+    if (smartChange) {
+        const smartPatchRes = await cfRequest<{ value?: unknown }>(
+            token,
+            `/zones/${zoneId}/cache/tiered_cache_smart_topology_enable`,
+            {
+                method: 'PATCH',
+                body: { value: smartChange.desired },
+            },
+        );
+        if (!smartPatchRes.ok) {
+            throw new Error(
+                `下发 Smart Tiered Cache 失败：HTTP ${smartPatchRes.http_status} ${JSON.stringify(smartPatchRes.errors)}`,
+            );
+        }
+        console.log(`已成功设置 smart_tiered_cache=${String(smartChange.desired)}。`);
+    }
 }
 
 async function runPurgeCache(token: string, zoneId: string, urls: readonly string[], outDir: string): Promise<void> {
