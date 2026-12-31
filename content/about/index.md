@@ -9,7 +9,7 @@ keywords = ["苏铭楷", "Mingkai Su", "安卓人", "Fermix", "Qedium", "Lean 4"
 images = ["images/og-about.png"]
 +++
 
-苏铭楷（`Mingkai Su`，网上一般叫**安卓人** / `3y3y3y-huaiji`），坐标广州，独立开发者。平时主要折腾编译器、内存安全和 Lean 4 形式化验证，主力栈是 Rust、C23 和 WebAssembly，也接远程全职或合约。
+苏铭楷（`Mingkai Su`，网上一般叫**安卓人** / `3y3y3y-huaiji`），独立开发者。平时主要折腾编译器、内存安全和 Lean 4 形式化验证，主力栈是 Rust、C23 和 WebAssembly，也接远程全职或合约。
 
 ## 在做的项目
 
