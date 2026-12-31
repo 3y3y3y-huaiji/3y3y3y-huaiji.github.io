@@ -1,5 +1,8 @@
 {{ define "main" }}
   {{- $readMore := (T "readMore") | default "更多 →" -}}
+  {{- $posts := where site.RegularPages "Section" "posts" -}}
+  {{- $pinned := where $posts "Params.pinned" true -}}
+  {{- $recent := where $posts "Params.pinned" "ne" true -}}
   <div class="hx:mx-auto hx:flex hextra-max-page-width">
     {{ partial "sidebar.html" (dict "context" . "disableSidebar" true "displayPlaceholder" true) }}
     <article class="hx:w-full hx:break-words hx:flex hx:min-h-[calc(100vh-var(--hextra-navbar-height))] hx:min-w-0 hx:justify-center hx:pb-8 hx:pr-[calc(env(safe-area-inset-right)-1.5rem)]">
@@ -22,11 +25,36 @@
           </div>
         </section>
 
+        {{- if gt (len $pinned) 0 }}
+        <section class="hx:mb-12 hx:pb-8 hx:border-b hx:border-gray-200 hx:dark:border-neutral-800" data-home-pinned>
+          <h2 class="hx:text-2xl hx:font-semibold hx:tracking-tight hx:text-slate-900 hx:dark:text-slate-100 hx:mb-6">推荐阅读</h2>
+          {{- range $pinned.ByDate.Reverse }}
+            <div class="hx:mb-8 hx:last-of-type:mb-0" data-home-post data-pinned-post>
+              <div class="hx:flex hx:flex-wrap hx:items-center hx:gap-2">
+                <span class="hx:inline-flex hx:items-center hx:rounded-md hx:bg-primary-100 hx:dark:bg-primary-400/10 hx:px-2 hx:py-1 hx:text-xs hx:font-medium hx:text-primary-800 hx:dark:text-primary-600">置顶</span>
+                <h3>
+                  <a style="color: inherit; text-decoration: none;" class="hx:block hx:font-semibold hx:text-2xl" href="{{ .RelPermalink }}">{{ .Title }}</a>
+                </h3>
+              </div>
+              <div class="hx:flex hx:flex-wrap hx:items-center hx:gap-x-3 hx:text-sm hx:leading-7 hx:mt-1">
+                <span class="hx:text-gray-600 hx:dark:text-gray-400">{{ partial "utils/format-date" .Date }}</span>
+                {{ partial "tags.html" (dict "context" .) }}
+              </div>
+              <p class="hx:text-gray-700 hx:dark:text-gray-300 hx:mt-3 hx:leading-7">{{- partial "utils/page-description" . -}}</p>
+              <p class="hx:mt-1 hx:leading-7">
+                <a class="hx:text-primary-700 hx:dark:text-primary-400 hx:underline hx:underline-offset-2 hx:decoration-from-font" href="{{ .RelPermalink }}">
+                  {{- $readMore -}}
+                </a>
+              </p>
+            </div>
+          {{- end }}
+        </section>
+        {{- end }}
+
         <section>
           <h2 class="hx:text-2xl hx:font-semibold hx:tracking-tight hx:text-slate-900 hx:dark:text-slate-100 hx:mb-6">最新文章</h2>
-          {{- $posts := where site.RegularPages "Section" "posts" -}}
-          {{- if gt (len $posts) 0 -}}
-            {{- range first 8 $posts.ByDate.Reverse }}
+          {{- if gt (len $recent) 0 -}}
+            {{- range first 8 $recent.ByDate.Reverse }}
               <div class="hx:mb-10" data-home-post>
                 <h3>
                   <a style="color: inherit; text-decoration: none;" class="hx:block hx:font-semibold hx:text-2xl" href="{{ .RelPermalink }}">{{ .Title }}</a>
@@ -43,7 +71,7 @@
                 </p>
               </div>
             {{- end }}
-          {{- else -}}
+          {{- else if eq (len $pinned) 0 -}}
             <p class="hx:text-gray-600 hx:dark:text-gray-400" data-empty-posts>暂无文章，第一批新内容整理中。</p>
           {{- end -}}
         </section>
