@@ -15,7 +15,7 @@ hasCJKLanguage = true
 
 [params]
   title = "安卓人的博客"
-  description = "苏铭楷（安卓人）：Fermix（C23）与 Qedium（Lean 4 Wasm）作者，编译器与形式化验证。"
+  description = "苏铭楷（安卓人）的博客，写编译器、内存安全、Lean 4 形式化验证和系统实测，Fermix 与 Qedium 作者。"
   keywords = ["个人博客", "技术博客", "苏铭楷", "安卓人", "Lean 4", "Fermix", "Qedium", "Rust", "C23", "WebAssembly", "形式化验证", "编译器", "系统工程"]
   images = ["images/og-cover.png"]
   mainSections = ["posts"]
