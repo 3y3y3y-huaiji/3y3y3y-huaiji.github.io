@@ -1,0 +1,72 @@
+name: Cloudflare Zone Audit & Tune
+
+on:
+    workflow_dispatch:
+        inputs:
+            mode:
+                description: '执行模式：audit（只读快照）/ dry-run（变更对比）/ apply（下发声明式配置）/ purge-cache（清理缓存）'
+                type: choice
+                required: true
+                default: audit
+                options:
+                    - audit
+                    - dry-run
+                    - apply
+                    - purge-cache
+            purge_urls:
+                description: '可选：purge-cache 模式下指定清理的 URL（逗号或换行分隔；留空则全站清理）'
+                type: string
+                required: false
+                default: ''
+
+permissions: {}
+
+concurrency:
+    group: cloudflare-zone-tune
+    cancel-in-progress: false
+
+jobs:
+    tune:
+        name: Cloudflare Zone (${{ inputs.mode }})
+        if: github.ref == 'refs/heads/main'
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        permissions:
+            contents: read
+        steps:
+            - name: Checkout Repository
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  ref: main
+                  persist-credentials: false
+
+            - name: Setup pnpm
+              uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+              with:
+                  version: 11.22.0
+
+            - name: Setup Node.js
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+              with:
+                  node-version-file: .ci-node-version
+                  cache: 'pnpm'
+
+            - name: Install Dependencies
+              run: pnpm install --frozen-lockfile --ignore-scripts
+
+            - name: Run Cloudflare Zone Audit / Tune
+              env:
+                  CF_ZONE_TUNE_TOKEN: ${{ secrets.CF_ZONE_TUNE_TOKEN }}
+                  CF_ZONE_ID: ${{ secrets.CF_ZONE_ID }}
+                  CF_TUNE_MODE: ${{ inputs.mode }}
+                  CF_PURGE_URLS: ${{ inputs.purge_urls }}
+              run: pnpm run cf:tune -- --out-dir cf-zone-reports
+
+            - name: Upload Cloudflare Zone Report
+              if: always()
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+              with:
+                  name: cf-zone-reports
+                  path: cf-zone-reports/
+                  retention-days: 7
+                  if-no-files-found: ignore

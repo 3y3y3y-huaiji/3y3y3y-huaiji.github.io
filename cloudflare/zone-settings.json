@@ -1,0 +1,5 @@
+{
+    "zone": "sumingkai.de5.net",
+    "settings": {},
+    "notes": "声明式 Cloudflare Zone 调优配置。先运行 audit 获取线上快照，再将确认后的目标配置项写入 settings 并依次执行 dry-run 与 apply。"
+}
