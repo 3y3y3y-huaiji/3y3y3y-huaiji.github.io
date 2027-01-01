@@ -9,5 +9,5 @@
     {{- strings.TrimSpace (chomp .) -}}
   {{- end -}}
 {{- else -}}
-  {{- .Summary | plainify | htmlUnescape | chomp | strings.TrimSpace -}}
+  {{- .Summary | plainify | htmlUnescape | replaceRE "\\s+" " " | strings.TrimSpace -}}
 {{- end -}}
