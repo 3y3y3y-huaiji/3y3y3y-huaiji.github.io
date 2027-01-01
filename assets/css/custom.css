@@ -13,6 +13,44 @@ body {
   text-autospace: normal;
 }
 
+/* Keep inline code pills intact on desktop/tablet without splitting short tokens across lines */
+@media (min-width: 640px) {
+  .content :is(p, li) code {
+    white-space: nowrap;
+  }
+}
+
+/* Separate adjacent Goldmark footnote references cleanly as [1] [2] */
+sup[id^="fnref:"] {
+  margin-left: 0.12em;
+}
+
+sup[id^="fnref:"] + sup[id^="fnref:"] {
+  margin-left: 0.2em;
+}
+
+sup[id^="fnref:"] > a::before {
+  content: "[";
+}
+
+sup[id^="fnref:"] > a::after {
+  content: "]";
+}
+
+/* Prevent Chinese "标签" label in Hextra TOC sidebar from crushing vertically and keep tag list inside bounds */
+.hextra-toc div:has(> div > a[href*="/tags/"]) {
+  max-width: 100%;
+}
+
+.hextra-toc div:has(> div > a[href*="/tags/"]) > div:first-child {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.hextra-toc div:has(> a[href*="/tags/"]) {
+  min-width: 0;
+}
+
 /* Prevent sticky navbar from covering footnotes and heading anchors */
 [id^="fn:"],
 [id^="fnref:"],
