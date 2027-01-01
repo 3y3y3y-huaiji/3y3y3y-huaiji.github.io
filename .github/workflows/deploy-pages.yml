@@ -110,15 +110,15 @@ jobs:
 
             - name: Snapshot Pre-Deploy Sitemap for IndexNow Diff
               run: |
-                  mkdir -p .indexnow-artifacts
-                  cp public/sitemap.xml .indexnow-artifacts/next-sitemap.xml
-                  curl -fsSL --max-time 15 https://blog.sumingkai.de5.net/sitemap.xml -o .indexnow-artifacts/prev-sitemap.xml || true
+                  mkdir -p indexnow-artifacts
+                  cp public/sitemap.xml indexnow-artifacts/next-sitemap.xml
+                  curl -fsSL --max-time 15 https://blog.sumingkai.de5.net/sitemap.xml -o indexnow-artifacts/prev-sitemap.xml || true
 
             - name: Upload Sitemap Snapshot Artifact
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
               with:
                   name: sitemap-snapshot
-                  path: .indexnow-artifacts/
+                  path: indexnow-artifacts/
                   retention-days: 1
 
             - name: Deploy to Cloudflare Pages
@@ -160,10 +160,10 @@ jobs:
               uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
               with:
                   name: sitemap-snapshot
-                  path: .indexnow-artifacts
+                  path: indexnow-artifacts
 
             - name: Submit Changed URLs to IndexNow
               env:
                   SITE_ORIGIN: https://blog.sumingkai.de5.net
                   INDEXNOW_FULL: ${{ inputs.indexnow_full && '1' || '0' }}
-              run: pnpm run submit:indexnow -- --sitemap .indexnow-artifacts/next-sitemap.xml --prev-sitemap .indexnow-artifacts/prev-sitemap.xml
+              run: pnpm run submit:indexnow -- --sitemap indexnow-artifacts/next-sitemap.xml --prev-sitemap indexnow-artifacts/prev-sitemap.xml
