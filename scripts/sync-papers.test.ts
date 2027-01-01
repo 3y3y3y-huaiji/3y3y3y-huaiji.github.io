@@ -1,16 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { asAixivId, asZenodoDoi } from './domain-ids.js';
 import { mergePapers, normalizePaperEntry, type PaperEntry } from './sync-papers';
 
 const sampleExisting: PaperEntry = {
     slug: '2026-12-minimally-noncyclic-carmichael',
-    aixiv_id: '2612.07860',
+    aixiv_id: asAixivId('2612.07860'),
     title: 'Minimally Non-Cyclic Carmichael Numbers',
     short_title: '2026-12: Minimally Non-Cyclic Carmichael Numbers (v6)',
     category: 'math.NT',
     version: 6,
     listed: true,
-    zenodo_doi: '10.5281/zenodo.25579596',
+    zenodo_doi: asZenodoDoi('10.5281/zenodo.25579596'),
     license: 'CC-BY-4.0',
     aixiv_url: 'https://aixiv.online/abs/2612.07860',
     source_url:
@@ -43,7 +44,12 @@ test('normalizePaperEntry 在上游省略 version 时保留本地较高版本号
 });
 
 test('normalizePaperEntry 自动吸收新铸造的 Zenodo Concept DOI 且不回退旧 DOI', () => {
-    const pending: PaperEntry = { ...sampleExisting, slug: '2026-12-new', aixiv_id: '2612.10260', zenodo_doi: null };
+    const pending: PaperEntry = {
+        ...sampleExisting,
+        slug: '2026-12-new',
+        aixiv_id: asAixivId('2612.10260'),
+        zenodo_doi: null,
+    };
     const updated = normalizePaperEntry(
         pending.slug,
         {
@@ -89,11 +95,14 @@ test('mergePapers 按 aixiv_id 降序稳定合并新旧条目并保持幂等', (
     );
 
     assert.equal(merged.length, 2);
-    assert.equal(merged[0].aixiv_id, '2612.10639');
-    assert.equal(merged[0].category, 'math.CO');
-    assert.equal(merged[0].zenodo_doi, null);
-    assert.equal(merged[1].aixiv_id, '2612.07860');
-    assert.equal(merged[1].version, 6);
+    const first = merged[0];
+    const second = merged[1];
+    assert.ok(first !== undefined && second !== undefined);
+    assert.equal(first.aixiv_id, '2612.10639');
+    assert.equal(first.category, 'math.CO');
+    assert.equal(first.zenodo_doi, null);
+    assert.equal(second.aixiv_id, '2612.07860');
+    assert.equal(second.version, 6);
 
     const again = mergePapers(merged, []);
     assert.deepEqual(again, merged);

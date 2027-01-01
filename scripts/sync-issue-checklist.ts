@@ -48,7 +48,7 @@ export const parseChecklistDirectives = (message: string): ChecklistDirective[] 
     };
 
     for (const match of message.matchAll(DIRECTIVE_LINE_RE)) {
-        const lineBody = match[1].trim();
+        const lineBody = match[1]?.trim();
         if (!lineBody) continue;
 
         const segments = lineBody
@@ -58,9 +58,11 @@ export const parseChecklistDirectives = (message: string): ChecklistDirective[] 
 
         for (const segment of segments) {
             const explicit = /^#(\d+)\s+(.+)$/.exec(segment);
-            if (explicit) {
-                const issueNumber = Number.parseInt(explicit[1], 10);
-                addKeywords(issueNumber, explicit[2]);
+            const explicitNum = explicit?.[1];
+            const explicitRest = explicit?.[2];
+            if (explicitNum !== undefined && explicitRest !== undefined) {
+                const issueNumber = Number.parseInt(explicitNum, 10);
+                addKeywords(issueNumber, explicitRest);
             } else if (implicitIssues.length > 0) {
                 for (const issueNumber of implicitIssues) {
                     addKeywords(issueNumber, segment);
@@ -84,7 +86,8 @@ const UNCHECKED_ITEM_RE = /^(\s*[-*]\s+)\[ \](\s+.+)$/;
 const hasExactBacktickSpan = (text: string, keyword: string): boolean => {
     const target = keyword.toLowerCase();
     for (const match of text.matchAll(/`([^`]+)`/g)) {
-        if (match[1].trim().toLowerCase() === target) {
+        const span = match[1];
+        if (span !== undefined && span.trim().toLowerCase() === target) {
             return true;
         }
     }
@@ -103,7 +106,8 @@ export const applyChecklistUpdates = (
     const inFence = new Array<boolean>(lines.length).fill(false);
     let insideFence = false;
     for (let i = 0; i < lines.length; i += 1) {
-        if (/^\s*```/.test(lines[i])) {
+        const line = lines[i] ?? '';
+        if (/^\s*```/.test(line)) {
             insideFence = !insideFence;
             inFence[i] = true;
             continue;
@@ -123,8 +127,11 @@ export const applyChecklistUpdates = (
         let targetIndex = -1;
         for (let i = 0; i < lines.length; i += 1) {
             if (inFence[i]) continue;
-            const m = UNCHECKED_ITEM_RE.exec(lines[i]);
-            if (m && hasExactBacktickSpan(m[2], keyword)) {
+            const line = lines[i];
+            if (line === undefined) continue;
+            const m = UNCHECKED_ITEM_RE.exec(line);
+            const itemText = m?.[2];
+            if (itemText !== undefined && hasExactBacktickSpan(itemText, keyword)) {
                 targetIndex = i;
                 break;
             }
@@ -134,8 +141,11 @@ export const applyChecklistUpdates = (
         if (targetIndex < 0) {
             for (let i = 0; i < lines.length; i += 1) {
                 if (inFence[i]) continue;
-                const m = UNCHECKED_ITEM_RE.exec(lines[i]);
-                if (m && m[2].toLowerCase().includes(needle)) {
+                const line = lines[i];
+                if (line === undefined) continue;
+                const m = UNCHECKED_ITEM_RE.exec(line);
+                const itemText = m?.[2];
+                if (itemText !== undefined && itemText.toLowerCase().includes(needle)) {
                     targetIndex = i;
                     break;
                 }
@@ -143,10 +153,13 @@ export const applyChecklistUpdates = (
         }
 
         if (targetIndex >= 0) {
-            const m = UNCHECKED_ITEM_RE.exec(lines[targetIndex]);
-            if (m) {
+            const targetLine = lines[targetIndex];
+            const m = targetLine !== undefined ? UNCHECKED_ITEM_RE.exec(targetLine) : null;
+            const prefix = m?.[1];
+            const itemText = m?.[2];
+            if (prefix !== undefined && itemText !== undefined) {
                 const suffix = shortSha ? ` (\`${shortSha}\`)` : '';
-                lines[targetIndex] = `${m[1]}[x]${m[2].trimEnd()}${suffix}`;
+                lines[targetIndex] = `${prefix}[x]${itemText.trimEnd()}${suffix}`;
                 checkedCount += 1;
                 matchedKeywords.push(keyword);
             }

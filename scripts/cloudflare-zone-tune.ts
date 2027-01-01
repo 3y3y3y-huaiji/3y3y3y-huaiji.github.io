@@ -6,6 +6,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import {
+    asCloudflareApiToken,
+    asCloudflareZoneId,
+    type CloudflareApiToken,
+    type CloudflareZoneId,
+} from './domain-ids.js';
 import { ROOT } from './root.js';
 
 export const VALID_MODES = ['audit', 'dry-run', 'apply', 'purge-cache'] as const;
@@ -233,7 +239,8 @@ export function parsePurgeUrls(raw: string): string[] {
 export function parseArgs(argv: readonly string[], env: NodeJS.ProcessEnv = process.env): CliOptions {
     const getOpt = (flag: string): string | null => {
         const idx = argv.indexOf(flag);
-        return idx >= 0 && argv[idx + 1] ? argv[idx + 1] : null;
+        const value = idx >= 0 ? argv[idx + 1] : undefined;
+        return value !== undefined && value.length > 0 ? value : null;
     };
 
     const rawMode = (getOpt('--mode') ?? env.CF_TUNE_MODE ?? 'audit').trim();
@@ -271,6 +278,7 @@ export function formatAuditMarkdown(snapshot: AuditSnapshot): string {
 
     for (const key of Object.keys(snapshot.key_settings)) {
         const entry = snapshot.key_settings[key];
+        if (entry === undefined) continue;
         const val = typeof entry.value === 'string' ? entry.value : JSON.stringify(entry.value);
         lines.push(`| \`${key}\` | \`${val}\` | ${entry.editable ? '是' : '否'} |`);
     }
@@ -328,7 +336,7 @@ export function formatDiffMarkdown(diff: SettingsDiffResult, mode: 'dry-run' | '
 }
 
 async function cfRequest<T>(
-    token: string,
+    token: CloudflareApiToken,
     endpoint: string,
     init: { method?: 'GET' | 'PATCH' | 'POST'; body?: unknown } = {},
 ): Promise<EndpointProbe<T>> {
@@ -365,7 +373,7 @@ function appendStepSummary(markdown: string): void {
     }
 }
 
-async function runAudit(token: string, zoneId: string, outDir: string): Promise<void> {
+async function runAudit(token: CloudflareApiToken, zoneId: CloudflareZoneId, outDir: string): Promise<void> {
     const [verifyRes, zoneRes, settingsRes, tieredRes, smartTieredRes, sslRes, rulesetsRes, dnsRes] = await Promise.all(
         [
             cfRequest<{ status?: string }>(token, '/user/tokens/verify'),
@@ -450,8 +458,8 @@ async function runAudit(token: string, zoneId: string, outDir: string): Promise<
 }
 
 async function runPlanOrApply(
-    token: string,
-    zoneId: string,
+    token: CloudflareApiToken,
+    zoneId: CloudflareZoneId,
     configPath: string,
     outDir: string,
     mode: 'dry-run' | 'apply',
@@ -542,7 +550,12 @@ async function runPlanOrApply(
     }
 }
 
-async function runPurgeCache(token: string, zoneId: string, urls: readonly string[], outDir: string): Promise<void> {
+async function runPurgeCache(
+    token: CloudflareApiToken,
+    zoneId: CloudflareZoneId,
+    urls: readonly string[],
+    outDir: string,
+): Promise<void> {
     const payload = urls.length > 0 ? { files: [...urls] } : { purge_everything: true };
     const res = await cfRequest<{ id?: string }>(token, `/zones/${zoneId}/purge_cache`, {
         method: 'POST',
@@ -572,11 +585,13 @@ async function runPurgeCache(token: string, zoneId: string, urls: readonly strin
 
 async function main(): Promise<void> {
     const options = parseArgs(process.argv.slice(2));
-    const token = (process.env.CF_ZONE_TUNE_TOKEN ?? '').trim();
-    const zoneId = (process.env.CF_ZONE_ID ?? '').trim();
-    if (!token || !zoneId) {
+    const rawToken = (process.env.CF_ZONE_TUNE_TOKEN ?? '').trim();
+    const rawZoneId = (process.env.CF_ZONE_ID ?? '').trim();
+    if (!rawToken || !rawZoneId) {
         throw new Error('缺少环境变量 CF_ZONE_TUNE_TOKEN 或 CF_ZONE_ID');
     }
+    const token = asCloudflareApiToken(rawToken);
+    const zoneId = asCloudflareZoneId(rawZoneId);
 
     if (options.mode === 'audit') {
         await runAudit(token, zoneId, options.outDir);

@@ -71,7 +71,7 @@ const checkLinksAndPaths = (rootDir: string, relFile: string, content: string, e
 
     for (const match of prose.matchAll(/(?<!!)\[[^\]\n]+\]\(([^)\s]+)\)/g)) {
         const target = match[1];
-        if (/^(?:https?:|mailto:|#)/.test(target)) continue;
+        if (target === undefined || /^(?:https?:|mailto:|#)/.test(target)) continue;
 
         const [targetPath] = target.split('#');
         if (!targetPath) continue;
@@ -83,7 +83,9 @@ const checkLinksAndPaths = (rootDir: string, relFile: string, content: string, e
     }
 
     for (const match of prose.matchAll(/`([^`\n]+)`/g)) {
-        const candidate = match[1].trim().replace(/^\.\//, '');
+        const rawCode = match[1];
+        if (rawCode === undefined) continue;
+        const candidate = rawCode.trim().replace(/^\.\//, '');
         if (!REPO_PATH_PREFIX.test(candidate)) continue;
         if (PLACEHOLDER.test(candidate)) continue;
         if (isGeneratedPath(candidate)) continue;
@@ -91,17 +93,18 @@ const checkLinksAndPaths = (rootDir: string, relFile: string, content: string, e
         const trimmed = candidate.endsWith('/') ? candidate.slice(0, -1) : candidate;
         const resolved = path.resolve(rootDir, trimmed);
         if (!fs.existsSync(resolved)) {
-            errors.push(`${relFile}: 引用了不存在的仓内路径 \`${match[1]}\``);
+            errors.push(`${relFile}: 引用了不存在的仓内路径 \`${rawCode}\``);
         } else if (candidate.endsWith('/') && !fs.statSync(resolved).isDirectory()) {
-            errors.push(`${relFile}: \`${match[1]}\` 标注为目录但实际不是目录`);
+            errors.push(`${relFile}: \`${rawCode}\` 标注为目录但实际不是目录`);
         }
     }
 };
 
 const checkCommands = (relFile: string, content: string, knownScripts: Set<string>, errors: string[]): void => {
     for (const match of content.matchAll(/\bpnpm\s+run\s+([A-Za-z0-9:_-]+)/g)) {
-        if (!knownScripts.has(match[1])) {
-            errors.push(`${relFile}: 引用了不存在的 package.json 脚本 \`pnpm run ${match[1]}\``);
+        const scriptName = match[1];
+        if (scriptName !== undefined && !knownScripts.has(scriptName)) {
+            errors.push(`${relFile}: 引用了不存在的 package.json 脚本 \`pnpm run ${scriptName}\``);
         }
     }
 };
@@ -123,7 +126,9 @@ const checkWorkflowParity = (rootDir: string, readDoc: (rel: string) => string |
 
     const documented = [
         ...new Set(
-            [...ciDoc.matchAll(/\.\.\/\.github\/workflows\/([A-Za-z0-9_.-]+\.ya?ml)/g)].map((match) => match[1]),
+            [...ciDoc.matchAll(/\.\.\/\.github\/workflows\/([A-Za-z0-9_.-]+\.ya?ml)/g)]
+                .map((match) => match[1])
+                .filter((name): name is string => name !== undefined),
         ),
     ].sort();
 

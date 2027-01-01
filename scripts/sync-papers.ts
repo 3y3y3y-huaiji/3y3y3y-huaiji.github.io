@@ -1,15 +1,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { tryAixivId, tryZenodoDoi, type AixivId, type ZenodoDoi } from './domain-ids.js';
+
 export interface PaperEntry {
     slug: string;
-    aixiv_id: string;
+    aixiv_id: AixivId;
     title: string;
     short_title: string;
     category: string;
     version: number;
     listed: boolean;
-    zenodo_doi: string | null;
+    zenodo_doi: ZenodoDoi | null;
     license: string;
     aixiv_url: string;
     source_url: string;
@@ -56,7 +58,7 @@ const parsePositiveInt = (value: unknown): number | null => {
 
 /**
  * 将上游 aixiv.json 与现有本地条目合并，规范化为 data/papers.json 契约格式。
- * 无 aixiv_id 的草稿论文返回 null（跳过）。
+ * 无 aixiv_id 或格式非法的草稿论文返回 null（跳过）。
  */
 export const normalizePaperEntry = (
     slug: string,
@@ -65,8 +67,8 @@ export const normalizePaperEntry = (
     upstreamFullName = `${DEFAULT_UPSTREAM_OWNER}/${DEFAULT_UPSTREAM_REPO}`,
 ): PaperEntry | null => {
     const rawId = meta.aixiv_id ?? meta.id;
-    const aixivId = rawId !== undefined && rawId !== null ? String(rawId).trim() : '';
-    if (!aixivId) {
+    const aixivId = rawId !== undefined && rawId !== null ? tryAixivId(String(rawId)) : null;
+    if (aixivId === null) {
         return null;
     }
 
@@ -86,8 +88,9 @@ export const normalizePaperEntry = (
 
     const listed = typeof meta.listed === 'boolean' ? meta.listed : (existing?.listed ?? true);
 
-    const rawDoi = typeof meta.zenodo_doi === 'string' ? meta.zenodo_doi.trim() : '';
-    const zenodoDoi = rawDoi || existing?.zenodo_doi || null;
+    const incomingDoi = typeof meta.zenodo_doi === 'string' ? tryZenodoDoi(meta.zenodo_doi) : null;
+    const existingDoi = existing?.zenodo_doi ? tryZenodoDoi(existing.zenodo_doi) : null;
+    const zenodoDoi = incomingDoi ?? existingDoi;
 
     const license = (meta.license ?? existing?.license ?? 'CC BY 4.0').trim();
     const aixivUrl = (meta.aixiv_url ?? existing?.aixiv_url ?? `https://aixiv.online/abs/${aixivId}`).trim();
@@ -178,6 +181,9 @@ export const syncPapersFromUpstream = async (options?: {
     const upstreamEntries: Array<{ slug: string; meta: UpstreamAixivMeta }> = [];
     for (const node of manifestNodes) {
         const slug = node.path.split('/')[1];
+        if (!slug) {
+            continue;
+        }
         const blobUrl = `https://api.github.com/repos/${upstreamFullName}/git/blobs/${node.sha}`;
         const blob = await fetchGitHubJson<GitBlobResponse>(blobUrl, token);
         const decoded = Buffer.from(blob.content, 'base64').toString('utf8');

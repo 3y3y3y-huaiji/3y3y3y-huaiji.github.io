@@ -162,14 +162,16 @@ export const extractBlockedByRefs = (prBody: string): number[] => {
         const fenceMatch = FENCE_START_RE.exec(line);
         if (fenceMatch) {
             const marker = fenceMatch[1];
-            if (!inFence) {
-                inFence = true;
-                fenceChar = marker[0];
-                fenceLen = marker.length;
-            } else if (marker[0] === fenceChar && marker.length >= fenceLen) {
-                inFence = false;
-                fenceChar = '';
-                fenceLen = 0;
+            if (marker !== undefined) {
+                if (!inFence) {
+                    inFence = true;
+                    fenceChar = marker[0] ?? '';
+                    fenceLen = marker.length;
+                } else if (marker[0] === fenceChar && marker.length >= fenceLen) {
+                    inFence = false;
+                    fenceChar = '';
+                    fenceLen = 0;
+                }
             }
             continue;
         }
@@ -180,10 +182,14 @@ export const extractBlockedByRefs = (prBody: string): number[] => {
         BLOCKED_BY_CLAUSE_RE.lastIndex = 0;
         let clauseMatch: RegExpExecArray | null;
         while ((clauseMatch = BLOCKED_BY_CLAUSE_RE.exec(line)) !== null) {
+            const clauseBody = clauseMatch[1];
+            if (clauseBody === undefined) continue;
             ISSUE_NUM_RE.lastIndex = 0;
             let numMatch: RegExpExecArray | null;
-            while ((numMatch = ISSUE_NUM_RE.exec(clauseMatch[1])) !== null) {
-                const num = Number.parseInt(numMatch[1], 10);
+            while ((numMatch = ISSUE_NUM_RE.exec(clauseBody)) !== null) {
+                const rawNum = numMatch[1];
+                if (rawNum === undefined) continue;
+                const num = Number.parseInt(rawNum, 10);
                 if (Number.isInteger(num) && num > 0) {
                     refs.add(num);
                 }
@@ -240,8 +246,10 @@ export const detectBlockerCycles = (openBlockersByPr: Record<number, readonly nu
     cycles.sort((a, b) => {
         const len = Math.min(a.length, b.length);
         for (let i = 0; i < len; i += 1) {
-            if (a[i] !== b[i]) {
-                return a[i] - b[i];
+            const left = a[i] ?? 0;
+            const right = b[i] ?? 0;
+            if (left !== right) {
+                return left - right;
             }
         }
         return a.length - b.length;
@@ -279,8 +287,10 @@ export const computeDependencyDag = (
             return a.length - b.length;
         }
         for (let i = 0; i < a.length; i += 1) {
-            if (a[i] !== b[i]) {
-                return a[i] - b[i];
+            const left = a[i] ?? 0;
+            const right = b[i] ?? 0;
+            if (left !== right) {
+                return left - right;
             }
         }
         return 0;
@@ -303,8 +313,9 @@ export const computeDependencyDag = (
                 continue;
             }
             for (const dep of depsMap.get(prNum) ?? []) {
-                if (dep in cycleBlocked) {
-                    cycleBlocked[prNum] = [...cycleBlocked[dep]];
+                const depCycle = cycleBlocked[dep];
+                if (depCycle !== undefined) {
+                    cycleBlocked[prNum] = [...depCycle];
                     changed = true;
                     break;
                 }
@@ -333,8 +344,9 @@ export const computeDependencyDag = (
             }
             const inherited = new Set<number>();
             for (const dep of depsMap.get(prNum) ?? []) {
-                if (dep in externalBlocked) {
-                    for (const extDep of externalBlocked[dep]) {
+                const depExt = externalBlocked[dep];
+                if (depExt !== undefined) {
+                    for (const extDep of depExt) {
                         inherited.add(extDep);
                     }
                 }
@@ -351,8 +363,9 @@ export const computeDependencyDag = (
 
     const ranks: Record<number, number> = {};
     const computeRank = (node: number): number => {
-        if (node in ranks) {
-            return ranks[node];
+        const cached = ranks[node];
+        if (cached !== undefined) {
+            return cached;
         }
         const validDeps = (depsMap.get(node) ?? []).filter((d) => validSet.has(d));
         const rank = validDeps.length === 0 ? 0 : 1 + Math.max(...validDeps.map((d) => computeRank(d)));
@@ -370,18 +383,18 @@ export const computeDependencyDag = (
     for (const prNum of valid) {
         for (const dep of depsMap.get(prNum) ?? []) {
             if (validSet.has(dep)) {
-                dependents[dep].push(prNum);
+                dependents[dep]?.push(prNum);
             }
         }
     }
     for (const prNum of valid) {
-        dependents[prNum].sort((a, b) => a - b);
+        dependents[prNum]?.sort((a, b) => a - b);
     }
 
     const unblockCounts: Record<number, number> = {};
     for (const prNum of valid) {
         const visited = new Set<number>();
-        const stack = [...dependents[prNum]];
+        const stack = [...(dependents[prNum] ?? [])];
         while (stack.length > 0) {
             const cur = stack.pop();
             if (cur === undefined || visited.has(cur)) {
@@ -396,8 +409,10 @@ export const computeDependencyDag = (
     }
 
     const topoOrder = [...valid].sort((a, b) => {
-        if (ranks[a] !== ranks[b]) {
-            return ranks[a] - ranks[b];
+        const rankA = ranks[a] ?? 0;
+        const rankB = ranks[b] ?? 0;
+        if (rankA !== rankB) {
+            return rankA - rankB;
         }
         return a - b;
     });
@@ -607,9 +622,10 @@ export const selectDominoPlan = (prs: readonly DominoPrInput[], options: DominoP
         rootCandidates.length > 0 &&
         ((rootAgingThreshold > 0 && consecutiveFastMerges >= rootAgingThreshold) || hasStarvingRoot);
 
-    if (shouldPromoteRoot) {
+    const topRoot = rootCandidates[0];
+    if (shouldPromoteRoot && topRoot !== undefined) {
         return {
-            selected: [rootCandidates[0].number],
+            selected: [topRoot.number],
             reason: 'root-aging-promoted',
             tiers,
             dag,
@@ -617,6 +633,9 @@ export const selectDominoPlan = (prs: readonly DominoPrInput[], options: DominoP
     }
 
     const top = behindCandidates[0];
+    if (top === undefined) {
+        return { selected: [], reason: 'no-eligible-behind', tiers, dag };
+    }
     if (top.tier === 'root') {
         return {
             selected: [top.number],
