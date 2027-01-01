@@ -23,7 +23,7 @@
 
 ## Articles
 {{ range where site.RegularPages "Section" "posts" }}
-- [{{ .Title }}]({{ .Permalink }}) ({{ .Date.Format "2006-01-02" }}){{ with .OutputFormats.Get "markdown" }} | [Markdown]({{ .Permalink }}){{ end }}: {{ .Description | default (.RawSummary | default (.Summary | plainify | truncate 160)) }}
+- [{{ .Title }}]({{ .Permalink }}) ({{ .Date.Format "2006-01-02" }}){{ with .OutputFormats.Get "markdown" }} | [Markdown]({{ .Permalink }}){{ end }}: {{ .Description | default (.RawSummary | default (.Summary | plainify | truncate 160)) | replaceRE "\\s+" " " | strings.TrimSpace }}
 {{- end }}
 
 ## Verified Preprints & Papers
