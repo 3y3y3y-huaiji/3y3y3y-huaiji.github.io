@@ -6,6 +6,7 @@
         "rootDir": "scripts",
         "outDir": "dist",
         "strict": true,
+        "noUncheckedIndexedAccess": true,
         "esModuleInterop": true,
         "skipLibCheck": true,
         "types": ["node"],

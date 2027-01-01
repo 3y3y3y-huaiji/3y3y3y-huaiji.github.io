@@ -55,7 +55,7 @@ function buildFileIndex(rootDir: string): Map<string, string> {
 function lookupInIndex(pathname: string, index: Map<string, string>): string | null {
     let decoded: string;
     try {
-        decoded = decodeURIComponent(pathname.split('?')[0]);
+        decoded = decodeURIComponent(pathname.split('?')[0] ?? '');
     } catch {
         return null;
     }

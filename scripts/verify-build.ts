@@ -68,7 +68,8 @@ export function verifyBuild(
         }
         const ogDescTagMatch = indexHtml.match(/<meta\s+[^>]*property=["']og:description["'][^>]*>/i);
         const ogDescContentMatch = ogDescTagMatch?.[0].match(/\bcontent=["']([^"']*)["']/i);
-        if (!ogDescContentMatch || ogDescContentMatch[1].trim().length === 0) {
+        const ogDescContent = ogDescContentMatch?.[1];
+        if (ogDescContent === undefined || ogDescContent.trim().length === 0) {
             errors.push('首页缺少非空的 og:description 元数据（<meta property="og:description" content="...">）');
         }
 
@@ -146,7 +147,7 @@ export function verifyBuild(
                             errors.push('public/site.webmanifest 中存在缺少 src 的 icon 项');
                             continue;
                         }
-                        const relIconPath = rawSrc.replace(/^\/+/, '').split('?')[0].split('#')[0];
+                        const relIconPath = (rawSrc.replace(/^\/+/, '').split('?')[0] ?? '').split('#')[0] ?? '';
                         const iconFullPath = path.join(publicDir, relIconPath);
                         if (!fs.existsSync(iconFullPath) || fs.statSync(iconFullPath).size === 0) {
                             errors.push(`public/site.webmanifest 引用的图标不存在或为空：public/${relIconPath}`);

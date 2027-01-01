@@ -10,13 +10,15 @@ import { ROOT } from './root.js';
 
 function commandVersion(commandLine: string): string {
     try {
-        return execSync(commandLine, {
-            encoding: 'utf8',
-            env: process.env,
-            stdio: ['ignore', 'pipe', 'ignore'],
-        })
-            .trim()
-            .split('\n')[0];
+        return (
+            execSync(commandLine, {
+                encoding: 'utf8',
+                env: process.env,
+                stdio: ['ignore', 'pipe', 'ignore'],
+            })
+                .trim()
+                .split('\n')[0] ?? ''
+        );
     } catch {
         return 'NOT FOUND';
     }

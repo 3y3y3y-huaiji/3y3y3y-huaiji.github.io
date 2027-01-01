@@ -6,10 +6,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { asHttpsUrl, asIndexNowKey, tryIndexNowKey, type HttpsUrl, type IndexNowKey } from './domain-ids.js';
 import { ROOT } from './root.js';
 
-export const DEFAULT_ORIGIN = 'https://blog.sumingkai.de5.net';
-export const INDEXNOW_ENDPOINT = 'https://api.indexnow.org/indexnow';
+export const DEFAULT_ORIGIN: HttpsUrl = asHttpsUrl('https://blog.sumingkai.de5.net');
+export const INDEXNOW_ENDPOINT: HttpsUrl = asHttpsUrl('https://api.indexnow.org/indexnow');
 export const MAX_URLS_PER_BATCH = 10_000;
 
 export function parseSitemapUrls(xml: string): Map<string, string> {
@@ -19,10 +20,11 @@ export function parseSitemapUrls(xml: string): Map<string, string> {
     while ((match = urlRe.exec(xml)) !== null) {
         const block = match[1] ?? '';
         const locMatch = /<loc>\s*([^<\s]+)\s*<\/loc>/i.exec(block);
-        if (!locMatch) continue;
-        const loc = locMatch[1].trim().replace(/&amp;/g, '&');
+        const rawLoc = locMatch?.[1];
+        if (rawLoc === undefined) continue;
+        const loc = rawLoc.trim().replace(/&amp;/g, '&');
         const lastmodMatch = /<lastmod>\s*([^<\s]+)\s*<\/lastmod>/i.exec(block);
-        const lastmod = lastmodMatch ? lastmodMatch[1].trim() : '';
+        const lastmod = lastmodMatch?.[1]?.trim() ?? '';
         entries.set(loc, lastmod);
     }
     return entries;
@@ -31,10 +33,10 @@ export function parseSitemapUrls(xml: string): Map<string, string> {
 export function diffSitemapUrls(
     previousMap: Map<string, string>,
     nextMap: Map<string, string>,
-    origin: string = DEFAULT_ORIGIN,
+    origin: HttpsUrl | string = DEFAULT_ORIGIN,
     full: boolean = false,
 ): string[] {
-    const host = new URL(origin).host;
+    const host = new URL(asHttpsUrl(origin)).host;
     const result: string[] = [];
     for (const [loc, lastmod] of nextMap.entries()) {
         let url: URL;
@@ -60,30 +62,33 @@ export function buildIndexNowPayload({
     key,
     urlList,
 }: {
-    origin?: string;
-    key: string;
+    origin?: HttpsUrl | string;
+    key: IndexNowKey | string;
     urlList: string[];
-}): { host: string; key: string; keyLocation: string; urlList: string[] } {
-    const host = new URL(origin).host;
+}): { host: string; key: IndexNowKey; keyLocation: HttpsUrl; urlList: string[] } {
+    const validOrigin = asHttpsUrl(origin);
+    const validKey = asIndexNowKey(key);
+    const host = new URL(validOrigin).host;
     return {
         host,
-        key,
-        keyLocation: `${origin.replace(/\/$/, '')}/${key}.txt`,
+        key: validKey,
+        keyLocation: asHttpsUrl(`${validOrigin.replace(/\/$/, '')}/${validKey}.txt`),
         urlList,
     };
 }
 
-export function readKeyFromStaticDir(staticDir: string): string {
-    const envKey = (process.env.INDEXNOW_KEY ?? '').trim();
-    if (/^[0-9a-f]{32}$/.test(envKey)) return envKey;
+export function readKeyFromStaticDir(staticDir: string): IndexNowKey {
+    const envKey = tryIndexNowKey(process.env.INDEXNOW_KEY ?? '');
+    if (envKey !== null) return envKey;
     const matches = fs.readdirSync(staticDir).filter((name) => /^[0-9a-f]{32}\.txt$/.test(name));
-    if (matches.length !== 1) {
+    const keyFile = matches[0];
+    if (matches.length !== 1 || keyFile === undefined) {
         throw new Error(`期望 static/ 下存在唯一 32 位十六进制 IndexNow key 文件，实际找到 ${matches.length} 个`);
     }
-    const expectedKey = matches[0].slice(0, -4);
-    const content = fs.readFileSync(path.resolve(staticDir, matches[0]), 'utf8').trim();
+    const expectedKey = asIndexNowKey(keyFile.slice(0, -4));
+    const content = fs.readFileSync(path.resolve(staticDir, keyFile), 'utf8').trim();
     if (content !== expectedKey) {
-        throw new Error(`IndexNow key 文件内容与文件名不一致：${matches[0]}`);
+        throw new Error(`IndexNow key 文件内容与文件名不一致：${keyFile}`);
     }
     return expectedKey;
 }
@@ -91,7 +96,7 @@ export function readKeyFromStaticDir(staticDir: string): string {
 function parseArgs(argv: string[]): {
     full: boolean;
     dryRun: boolean;
-    origin: string;
+    origin: HttpsUrl;
     sitemapPath: string;
     prevSitemapPath: string | null;
 } {
@@ -99,16 +104,17 @@ function parseArgs(argv: string[]): {
     const dryRun = argv.includes('--dry-run');
     const getOpt = (flag: string): string | null => {
         const idx = argv.indexOf(flag);
-        return idx >= 0 && argv[idx + 1] ? argv[idx + 1] : null;
+        const value = idx >= 0 ? argv[idx + 1] : undefined;
+        return value !== undefined && value.length > 0 ? value : null;
     };
-    const origin = (getOpt('--origin') || process.env.SITE_ORIGIN || DEFAULT_ORIGIN).replace(/\/$/, '');
+    const origin = asHttpsUrl((getOpt('--origin') || process.env.SITE_ORIGIN || DEFAULT_ORIGIN).replace(/\/$/, ''));
     const sitemapPath = path.resolve(ROOT, getOpt('--sitemap') || path.join('public', 'sitemap.xml'));
     const prevRaw = getOpt('--prev-sitemap');
     const prevSitemapPath = prevRaw ? path.resolve(ROOT, prevRaw) : null;
     return { full, dryRun, origin, sitemapPath, prevSitemapPath };
 }
 
-async function fetchLiveSitemap(origin: string): Promise<string> {
+async function fetchLiveSitemap(origin: HttpsUrl): Promise<string> {
     const sitemapUrl = `${origin}/sitemap.xml`;
     const res = await fetch(sitemapUrl, {
         headers: { 'user-agent': 'sumingkai-blog-indexnow/1.0' },

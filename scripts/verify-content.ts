@@ -18,7 +18,7 @@ export function parseFrontMatter(raw: string): FrontMatter | null {
     }
     return {
         format: match[1] === '+++' ? 'toml' : 'yaml',
-        data: match[2],
+        data: match[2] ?? '',
         body: raw.slice(match[0].length),
     };
 }
@@ -27,7 +27,10 @@ export function extractKeys(data: string, format: FrontMatter['format']): Set<st
     const re = format === 'toml' ? /^([A-Za-z0-9_-]+)\s*=/gm : /^([A-Za-z0-9_-]+)\s*:/gm;
     const keys = new Set<string>();
     for (const match of data.matchAll(re)) {
-        keys.add(match[1]);
+        const key = match[1];
+        if (key !== undefined) {
+            keys.add(key);
+        }
     }
     return keys;
 }
@@ -43,10 +46,11 @@ export function readScalar(data: string, format: FrontMatter['format'], key: str
             ? new RegExp(`^${escapeRegExp(key)}\\s*=\\s*(.+)$`, 'm')
             : new RegExp(`^${escapeRegExp(key)}\\s*:\\s*(.+)$`, 'm');
     const match = re.exec(data);
-    if (!match) {
+    const rawValue = match?.[1];
+    if (rawValue === undefined) {
         return '';
     }
-    let value = match[1].trim();
+    let value = rawValue.trim();
     if (value.startsWith('"') && value.endsWith('"')) {
         value = value.slice(1, -1).replace(/\\"/g, '"').replace(/\\\\/g, '\\');
     } else if (value.startsWith("'") && value.endsWith("'")) {
