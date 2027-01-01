@@ -2,11 +2,14 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   {{- $noindex := .Params.noindex | default false -}}
-  {{ if and (hugo.IsProduction) (not $noindex) -}}
-    <meta name="robots" content="index, follow" />
-  {{ else -}}
+  {{- $isTaxonomy := or (eq .Kind "term") (eq .Kind "taxonomy") -}}
+  {{- if not hugo.IsProduction -}}
     <meta name="robots" content="noindex, nofollow" />
-  {{ end -}}
+  {{- else if or $noindex $isTaxonomy -}}
+    <meta name="robots" content="noindex, follow" />
+  {{- else -}}
+    <meta name="robots" content="index, follow" />
+  {{- end -}}
   {{ partialCached "favicons.html" . -}}
   <title>
     {{- if .IsHome -}}
