@@ -18,6 +18,7 @@ export const VALID_MODES = ['audit', 'dry-run', 'apply', 'purge-cache'] as const
 export type TuneMode = (typeof VALID_MODES)[number];
 
 export const CF_API_BASE = 'https://api.cloudflare.com/client/v4';
+export const CACHE_RULES_PHASE = 'http_request_cache_settings';
 
 export const INTERESTING_SETTINGS: readonly string[] = [
     'ssl',
@@ -70,10 +71,30 @@ export interface SanitizedDnsRecord {
     target: string;
 }
 
+export interface CfCacheRule {
+    ref: string;
+    description: string;
+    expression: string;
+    action: 'set_cache_settings';
+    action_parameters: Record<string, unknown>;
+    enabled: boolean;
+}
+
+export interface CfLiveRule {
+    id?: string;
+    ref?: string;
+    description?: string;
+    expression?: string;
+    action?: string;
+    action_parameters?: Record<string, unknown>;
+    enabled?: boolean;
+}
+
 export interface ZoneTuneConfig {
     zone: string;
     settings: Record<string, unknown>;
     smart_tiered_cache?: 'on' | 'off';
+    cache_rules?: CfCacheRule[];
     notes?: string;
 }
 
@@ -88,6 +109,12 @@ export interface SettingsDiffResult {
     toUpdate: SettingChange[];
     nonEditable: SettingChange[];
     unknown: string[];
+}
+
+export interface CacheRulesMergeResult {
+    unchangedRefs: string[];
+    changedRules: SettingChange[];
+    mergedRules: Array<Record<string, unknown>>;
 }
 
 export interface EndpointProbe<T = unknown> {
@@ -154,6 +181,43 @@ export function deepEqual(a: unknown, b: unknown): boolean {
     return false;
 }
 
+function validateCacheRule(raw: unknown, index: number): CfCacheRule {
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+        throw new Error(`cache_rules[${index}] 必须是 JSON 对象`);
+    }
+    const obj = raw as Record<string, unknown>;
+    if (typeof obj.ref !== 'string' || obj.ref.trim().length === 0) {
+        throw new Error(`cache_rules[${index}] 缺少非空字符串字段 ref`);
+    }
+    if (typeof obj.description !== 'string' || obj.description.trim().length === 0) {
+        throw new Error(`cache_rules[${index}] 缺少非空字符串字段 description`);
+    }
+    if (typeof obj.expression !== 'string' || obj.expression.trim().length === 0) {
+        throw new Error(`cache_rules[${index}] 缺少非空字符串字段 expression`);
+    }
+    if (obj.action !== 'set_cache_settings') {
+        throw new Error(`cache_rules[${index}].action 仅支持 "set_cache_settings"`);
+    }
+    if (
+        typeof obj.action_parameters !== 'object' ||
+        obj.action_parameters === null ||
+        Array.isArray(obj.action_parameters)
+    ) {
+        throw new Error(`cache_rules[${index}] 缺少对象字段 action_parameters`);
+    }
+    if (typeof obj.enabled !== 'boolean') {
+        throw new Error(`cache_rules[${index}].enabled 必须是布尔值`);
+    }
+    return {
+        ref: obj.ref.trim(),
+        description: obj.description.trim(),
+        expression: obj.expression.trim(),
+        action: 'set_cache_settings',
+        action_parameters: obj.action_parameters as Record<string, unknown>,
+        enabled: obj.enabled,
+    };
+}
+
 export function validateZoneConfig(raw: unknown): ZoneTuneConfig {
     if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
         throw new Error('配置文件根节点必须是 JSON 对象');
@@ -172,12 +236,106 @@ export function validateZoneConfig(raw: unknown): ZoneTuneConfig {
         }
         smartTiered = obj.smart_tiered_cache;
     }
+    let cacheRules: CfCacheRule[] | undefined;
+    if (obj.cache_rules !== undefined) {
+        if (!Array.isArray(obj.cache_rules)) {
+            throw new Error('cache_rules 必须是数组');
+        }
+        const seenRefs = new Set<string>();
+        cacheRules = obj.cache_rules.map((item, idx) => {
+            const rule = validateCacheRule(item, idx);
+            if (seenRefs.has(rule.ref)) {
+                throw new Error(`cache_rules 中存在重复的 ref：${rule.ref}`);
+            }
+            seenRefs.add(rule.ref);
+            return rule;
+        });
+    }
     return {
         zone: obj.zone.trim(),
         settings: obj.settings as Record<string, unknown>,
         smart_tiered_cache: smartTiered,
+        cache_rules: cacheRules,
         notes: typeof obj.notes === 'string' ? obj.notes : undefined,
     };
+}
+
+function normalizeLiveRuleForCompare(rule: CfLiveRule): Record<string, unknown> {
+    return {
+        ref: rule.ref ?? '',
+        description: rule.description ?? '',
+        expression: rule.expression ?? '',
+        action: rule.action ?? '',
+        action_parameters: rule.action_parameters ?? {},
+        enabled: rule.enabled ?? true,
+    };
+}
+
+function preserveUnmanagedLiveRule(rule: CfLiveRule): Record<string, unknown> {
+    const preserved: Record<string, unknown> = {
+        action: rule.action ?? 'set_cache_settings',
+        expression: rule.expression ?? '',
+        enabled: rule.enabled ?? true,
+    };
+    if (rule.ref !== undefined) preserved.ref = rule.ref;
+    if (rule.description !== undefined) preserved.description = rule.description;
+    if (rule.action_parameters !== undefined) preserved.action_parameters = rule.action_parameters;
+    return preserved;
+}
+
+export function mergeManagedCacheRules(
+    desiredRules: readonly CfCacheRule[],
+    liveRules: readonly CfLiveRule[],
+): CacheRulesMergeResult {
+    const managedRefs = new Set(desiredRules.map((rule) => rule.ref));
+    const liveByRef = new Map<string, CfLiveRule>();
+    const unmanagedLive: Array<Record<string, unknown>> = [];
+
+    for (const live of liveRules) {
+        if (typeof live.ref === 'string' && managedRefs.has(live.ref)) {
+            liveByRef.set(live.ref, live);
+        } else {
+            unmanagedLive.push(preserveUnmanagedLiveRule(live));
+        }
+    }
+
+    const unchangedRefs: string[] = [];
+    const changedRules: SettingChange[] = [];
+
+    for (const desired of desiredRules) {
+        const live = liveByRef.get(desired.ref);
+        const normalizedDesired: Record<string, unknown> = {
+            ref: desired.ref,
+            description: desired.description,
+            expression: desired.expression,
+            action: desired.action,
+            action_parameters: desired.action_parameters,
+            enabled: desired.enabled,
+        };
+        if (live && deepEqual(normalizeLiveRuleForCompare(live), normalizedDesired)) {
+            unchangedRefs.push(desired.ref);
+        } else {
+            changedRules.push({
+                id: `cache_rule:${desired.ref}`,
+                current: live ? normalizeLiveRuleForCompare(live) : null,
+                desired: normalizedDesired,
+            });
+        }
+    }
+
+    const mergedRules: Array<Record<string, unknown>> = [
+        ...unmanagedLive,
+        ...desiredRules.map((rule) => ({
+            ref: rule.ref,
+            description: rule.description,
+            expression: rule.expression,
+            action: rule.action,
+            action_parameters: rule.action_parameters,
+            enabled: rule.enabled,
+        })),
+    ];
+
+    return { unchangedRefs, changedRules, mergedRules };
 }
 
 export function computeSettingsDiff(
@@ -338,7 +496,7 @@ export function formatDiffMarkdown(diff: SettingsDiffResult, mode: 'dry-run' | '
 async function cfRequest<T>(
     token: CloudflareApiToken,
     endpoint: string,
-    init: { method?: 'GET' | 'PATCH' | 'POST'; body?: unknown } = {},
+    init: { method?: 'GET' | 'PATCH' | 'POST' | 'PUT'; body?: unknown } = {},
 ): Promise<EndpointProbe<T>> {
     const headers: Record<string, string> = {
         Authorization: `Bearer ${token}`,
@@ -468,10 +626,16 @@ async function runPlanOrApply(
         throw new Error(`找不到声明式配置文件：${configPath}`);
     }
     const config = validateZoneConfig(JSON.parse(fs.readFileSync(configPath, 'utf8')));
-    const [settingsRes, smartTieredRes] = await Promise.all([
+    const [settingsRes, smartTieredRes, cacheRulesetRes] = await Promise.all([
         cfRequest<CfZoneSetting[]>(token, `/zones/${zoneId}/settings`),
         config.smart_tiered_cache !== undefined
             ? cfRequest<{ value?: unknown }>(token, `/zones/${zoneId}/cache/tiered_cache_smart_topology_enable`)
+            : Promise.resolve(null),
+        config.cache_rules !== undefined
+            ? cfRequest<{ id?: string; rules?: CfLiveRule[] }>(
+                  token,
+                  `/zones/${zoneId}/rulesets/phases/${CACHE_RULES_PHASE}/entrypoint`,
+              )
             : Promise.resolve(null),
     ]);
     if (!settingsRes.ok || !Array.isArray(settingsRes.result)) {
@@ -489,6 +653,24 @@ async function runPlanOrApply(
                 current: liveSmart,
                 desired: config.smart_tiered_cache,
             });
+        }
+    }
+
+    let cacheRulesMerge: CacheRulesMergeResult | null = null;
+    if (config.cache_rules !== undefined) {
+        if (cacheRulesetRes && !cacheRulesetRes.ok && cacheRulesetRes.http_status !== 404) {
+            throw new Error(
+                `读取线上 Cache Ruleset 失败：HTTP ${cacheRulesetRes.http_status} ${JSON.stringify(cacheRulesetRes.errors)}（请确认 CF_ZONE_TUNE_TOKEN 已授予 Zone > Cache Rules > Edit 权限）`,
+            );
+        }
+        const liveRules =
+            cacheRulesetRes?.ok && Array.isArray(cacheRulesetRes.result?.rules) ? cacheRulesetRes.result.rules : [];
+        cacheRulesMerge = mergeManagedCacheRules(config.cache_rules, liveRules);
+        for (const ref of cacheRulesMerge.unchangedRefs) {
+            diff.unchanged.push(`cache_rule:${ref}`);
+        }
+        for (const change of cacheRulesMerge.changedRules) {
+            diff.toUpdate.push(change);
         }
     }
 
@@ -515,7 +697,7 @@ async function runPlanOrApply(
     }
 
     const standardItems = diff.toUpdate
-        .filter((item) => item.id !== 'smart_tiered_cache')
+        .filter((item) => item.id !== 'smart_tiered_cache' && !item.id.startsWith('cache_rule:'))
         .map((item) => ({ id: item.id, value: item.desired }));
     const smartChange = diff.toUpdate.find((item) => item.id === 'smart_tiered_cache');
 
@@ -547,6 +729,23 @@ async function runPlanOrApply(
             );
         }
         console.log(`已成功设置 smart_tiered_cache=${String(smartChange.desired)}。`);
+    }
+
+    if (cacheRulesMerge && cacheRulesMerge.changedRules.length > 0) {
+        const putRes = await cfRequest<{ id?: string; rules?: CfLiveRule[] }>(
+            token,
+            `/zones/${zoneId}/rulesets/phases/${CACHE_RULES_PHASE}/entrypoint`,
+            {
+                method: 'PUT',
+                body: { rules: cacheRulesMerge.mergedRules },
+            },
+        );
+        if (!putRes.ok) {
+            throw new Error(
+                `下发 Cache Ruleset 失败：HTTP ${putRes.http_status} ${JSON.stringify(putRes.errors)}（请确认 CF_ZONE_TUNE_TOKEN 已授予 Zone > Cache Rules > Edit 权限）`,
+            );
+        }
+        console.log(`已成功应用 ${cacheRulesMerge.changedRules.length} 条 Cloudflare Cache Rule。`);
     }
 }
 
