@@ -7,10 +7,26 @@ import {
     formatAuditMarkdown,
     formatDiffMarkdown,
     maskId,
+    mergeManagedCacheRules,
     parseArgs,
     sanitizeDnsRecord,
     validateZoneConfig,
+    type CfCacheRule,
 } from './cloudflare-zone-tune.js';
+
+const SAMPLE_CACHE_RULE: CfCacheRule = {
+    ref: 'blog_html_edge_cache',
+    description: 'Cache static HTML pages on blog.sumingkai.de5.net',
+    expression:
+        '(http.host eq "blog.sumingkai.de5.net" and (http.request.uri.path.extension eq "" or http.request.uri.path.extension eq "html"))',
+    action: 'set_cache_settings',
+    action_parameters: {
+        cache: true,
+        edge_ttl: { mode: 'override_origin', default: 7200 },
+        browser_ttl: { mode: 'respect_origin' },
+    },
+    enabled: true,
+};
 
 test('maskId masks long IDs and short strings safely', () => {
     assert.equal(maskId('0123456789abcdef0123456789abcdef'), '0123...cdef');
@@ -28,15 +44,18 @@ test('deepEqual compares nested objects regardless of key order', () => {
     assert.equal(deepEqual({ a: 1 }, { a: 2 }), false);
 });
 
-test('validateZoneConfig validates required fields and smart_tiered_cache', () => {
+test('validateZoneConfig validates required fields, smart_tiered_cache, and cache_rules', () => {
     const cfg = validateZoneConfig({
         zone: 'sumingkai.de5.net',
         settings: { http3: 'on' },
         smart_tiered_cache: 'on',
+        cache_rules: [SAMPLE_CACHE_RULE],
     });
     assert.equal(cfg.zone, 'sumingkai.de5.net');
     assert.deepEqual(cfg.settings, { http3: 'on' });
     assert.equal(cfg.smart_tiered_cache, 'on');
+    assert.equal(cfg.cache_rules?.length, 1);
+    assert.equal(cfg.cache_rules?.[0]?.ref, 'blog_html_edge_cache');
 
     assert.throws(() => validateZoneConfig(null), /JSON 对象/);
     assert.throws(() => validateZoneConfig({ zone: '', settings: {} }), /zone/);
@@ -45,6 +64,51 @@ test('validateZoneConfig validates required fields and smart_tiered_cache', () =
         () => validateZoneConfig({ zone: 'sumingkai.de5.net', settings: {}, smart_tiered_cache: 'auto' }),
         /smart_tiered_cache/,
     );
+    assert.throws(
+        () =>
+            validateZoneConfig({
+                zone: 'sumingkai.de5.net',
+                settings: {},
+                cache_rules: [SAMPLE_CACHE_RULE, SAMPLE_CACHE_RULE],
+            }),
+        /重复的 ref/,
+    );
+    assert.throws(
+        () =>
+            validateZoneConfig({
+                zone: 'sumingkai.de5.net',
+                settings: {},
+                cache_rules: [{ ...SAMPLE_CACHE_RULE, action: 'block' }],
+            }),
+        /set_cache_settings/,
+    );
+});
+
+test('mergeManagedCacheRules preserves unmanaged rules and detects idempotent match', () => {
+    const unmanaged = {
+        id: 'cf-generated-id',
+        ref: 'manual_rule',
+        description: 'Manual rule kept intact',
+        expression: '(http.host eq "other.sumingkai.de5.net")',
+        action: 'set_cache_settings',
+        action_parameters: { cache: false },
+        enabled: true,
+    };
+
+    const initial = mergeManagedCacheRules([SAMPLE_CACHE_RULE], [unmanaged]);
+    assert.deepEqual(initial.unchangedRefs, []);
+    assert.equal(initial.changedRules.length, 1);
+    assert.equal(initial.changedRules[0]?.id, 'cache_rule:blog_html_edge_cache');
+    assert.equal(initial.mergedRules.length, 2);
+    assert.equal(initial.mergedRules[0]?.ref, 'manual_rule');
+    assert.equal(initial.mergedRules[1]?.ref, 'blog_html_edge_cache');
+
+    const synced = mergeManagedCacheRules(
+        [SAMPLE_CACHE_RULE],
+        [unmanaged, { ...SAMPLE_CACHE_RULE, id: 'server-rule-id' }],
+    );
+    assert.deepEqual(synced.unchangedRefs, ['blog_html_edge_cache']);
+    assert.equal(synced.changedRules.length, 0);
 });
 
 test('computeSettingsDiff classifies unchanged, toUpdate, nonEditable, and unknown', () => {

@@ -13,5 +13,24 @@
         }
     },
     "smart_tiered_cache": "on",
-    "notes": "声明式 Cloudflare Zone 调优配置：尊重源站 _headers 缓存策略、开启免费 Smart Tiered Cache、将 HSTS max_age 对齐至 1 年（保持 preload=false）。"
+    "cache_rules": [
+        {
+            "ref": "blog_html_edge_cache",
+            "description": "Cache static HTML pages on blog.sumingkai.de5.net at Cloudflare edge (2h Edge TTL, respect browser Cache-Control)",
+            "expression": "(http.host eq \"blog.sumingkai.de5.net\" and (http.request.uri.path.extension eq \"\" or http.request.uri.path.extension eq \"html\"))",
+            "action": "set_cache_settings",
+            "action_parameters": {
+                "cache": true,
+                "edge_ttl": {
+                    "mode": "override_origin",
+                    "default": 7200
+                },
+                "browser_ttl": {
+                    "mode": "respect_origin"
+                }
+            },
+            "enabled": true
+        }
+    ],
+    "notes": "声明式 Cloudflare Zone 调优配置：尊重源站 _headers 缓存策略、开启免费 Smart Tiered Cache、将 HSTS max_age 对齐至 1 年（保持 preload=false），并为 blog.sumingkai.de5.net 的静态 HTML 开启 2 小时边缘缓存（排除 sitemap.xml、IndexNow key 等非 HTML 资产）。"
 }
